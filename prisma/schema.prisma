@@ -1,0 +1,184 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  plan      String   @default("free") // free, pro, enterprise
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tasks     Task[]
+  teams     TeamMember[]
+  schedules TaskSchedule[]
+
+  @@map("users")
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  template    String
+  parameters  String   // JSON string
+  status      String   @default("pending") // pending, in-progress, completed, failed
+  result      String?
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  completedAt DateTime?
+
+  // Relations
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules   TaskSchedule[]
+  exports     TaskExport[]
+  teamShares  TeamTaskShare[]
+
+  @@map("tasks")
+}
+
+model TaskTemplate {
+  id                String @id @default(cuid())
+  name              String @unique
+  description       String
+  category          String
+  systemPrompt      String
+  userPromptTemplate String
+  isActive          Boolean @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("task_templates")
+}
+
+model TaskSchedule {
+  id          String   @id @default(cuid())
+  taskId      String
+  userId      String
+  cronPattern String   // Cron expression for scheduling
+  isActive    Boolean  @default(true)
+  lastRun     DateTime?
+  nextRun     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("task_schedules")
+}
+
+model TaskExport {
+  id        String   @id @default(cuid())
+  taskId    String
+  format    String   // pdf, docx, txt, json
+  filePath  String
+  createdAt DateTime @default(now())
+
+  // Relations
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_exports")
+}
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  members     TeamMember[]
+  taskShares  TeamTaskShare[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  id     String @id @default(cuid())
+  teamId String
+  userId String
+  role   String @default("member") // owner, admin, member
+  joinedAt DateTime @default(now())
+
+  // Relations
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@map("team_members")
+}
+
+model TeamTaskShare {
+  id          String   @id @default(cuid())
+  taskId      String
+  teamId      String
+  permissions String   @default("read") // read, write, admin
+  sharedAt    DateTime @default(now())
+
+  // Relations
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, teamId])
+  @@map("team_task_shares")
+}
+
+model AIModel {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  provider    String  // openrouter, openai, anthropic
+  modelId     String  // The actual model identifier for the API
+  description String?
+  isActive    Boolean @default(true)
+  isPremium   Boolean @default(false) // Requires paid plan
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("ai_models")
+}
+
+model PaymentPlan {
+  id          String @id @default(cuid())
+  name        String @unique
+  price       Float
+  currency    String @default("USD")
+  interval    String // month, year
+  features    String // JSON string of features
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("payment_plans")
+}
+
+model Subscription {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  planId          String
+  stripeCustomerId String?
+  stripeSubscriptionId String?
+  status          String   // active, canceled, past_due
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("subscriptions")
+}
+
